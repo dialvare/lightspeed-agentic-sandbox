@@ -21,6 +21,7 @@ from schemas_contract import (
     FLAT_OUTPUT_SCHEMA,
     MCP_TOOL_OUTPUT_SCHEMA,
     NESTED_OUTPUT_SCHEMA,
+    ONEOF_OUTPUT_SCHEMA,
     STRICT_CONFLICT_SCHEMA,
 )
 from analysis_schemas import ANALYSIS_WITH_COMPONENTS_SCHEMA
@@ -234,6 +235,19 @@ def prepare_nested(bdd_context: dict[str, Any]) -> None:
         "Respond with a single JSON object only (no markdown). "
         'success=true, summary="e2e-nested-ok", '
         'items=[{"name":"widget","count":1},{"name":"gadget","count":2}].'
+    )
+
+
+@given("a oneOf output schema with array item variants has been prepared")
+def prepare_oneof(bdd_context: dict[str, Any]) -> None:
+    bdd_context["output_schema"] = ONEOF_OUTPUT_SCHEMA
+    bdd_context["query"] = (
+        "Respond with a single JSON object only (no markdown). "
+        'success=true, summary="e2e-oneof-ok", components='
+        '[{"name":"etcd","state":"healthy"},'
+        '{"name":"api","state":"pending","reason":"waiting for nodes"}]. '
+        "Use native JSON objects for each component; never serialize a "
+        "component as a string."
     )
 
 

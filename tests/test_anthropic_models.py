@@ -746,6 +746,187 @@ async def test_anthropic_classifier_uses_nonstreaming_transport_inside_agent_gra
         assert inspections[0].attributes["inspection.response_issue"] == response_issue
 
 
+def test_anthropic_tool_schema_wraps_titleless_dict_with_default_name() -> None:
+    from lightspeed_agentic.providers.models.anthropic import anthropic_tool_schema
+
+    schema = {
+        "type": "object",
+        "properties": {"status": {"type": "string"}},
+        "required": ["status"],
+    }
+
+    tool = anthropic_tool_schema(schema)
+
+    assert tool == {
+        "name": "structured_output",
+        "description": "Structured response",
+        "input_schema": schema,
+    }
+
+
+def test_anthropic_tool_schema_uses_dict_title_and_description() -> None:
+    from lightspeed_agentic.providers.models.anthropic import anthropic_tool_schema
+
+    schema = {
+        "title": "ShapeOutput",
+        "description": "Shaped final answer.",
+        "type": "object",
+        "properties": {"status": {"type": "string"}},
+        "required": ["status"],
+    }
+
+    tool = anthropic_tool_schema(schema)
+
+    assert tool["name"] == "ShapeOutput"
+    assert tool["description"] == "Shaped final answer."
+    assert tool["input_schema"] == schema
+
+
+def test_anthropic_tool_schema_returns_prepared_tool_unchanged() -> None:
+    from lightspeed_agentic.providers.models.anthropic import anthropic_tool_schema
+
+    tool = {
+        "name": "ShapeOutput",
+        "description": "Shaped final answer.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"status": {"type": "string"}},
+        },
+    }
+
+    assert anthropic_tool_schema(tool) is tool
+
+
+def test_anthropic_tool_schema_converts_pydantic_model() -> None:
+    from pydantic import BaseModel
+
+    from lightspeed_agentic.providers.models.anthropic import anthropic_tool_schema
+
+    class ShapeModel(BaseModel):
+        status: str
+
+    tool = anthropic_tool_schema(ShapeModel)
+
+    assert tool["name"] == "ShapeModel"
+    assert tool["input_schema"] == {
+        "properties": {"status": {"type": "string"}},
+        "required": ["status"],
+        "type": "object",
+    }
+
+
+@pytest.mark.asyncio
+async def test_structured_output_shaping_preserves_oneof_and_rejects_violations(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Raw-mode shaping must carry oneOf to the tool and fail invalid output."""
+    from lightspeed_agentic.config import AnthropicCredentialSource, ModelParameters
+    from lightspeed_agentic.providers.deepagents import _shape_structured_output
+    from lightspeed_agentic.providers.model_router import resolve_model_route
+
+    schema = {
+        "type": "object",
+        "properties": {
+            "components": {
+                "type": "array",
+                "items": {
+                    "oneOf": [
+                        {
+                            "type": "object",
+                            "properties": {
+                                "name": {"type": "string"},
+                                "state": {
+                                    "type": "string",
+                                    "enum": ["healthy", "degraded"],
+                                },
+                            },
+                            "required": ["name", "state"],
+                            "additionalProperties": False,
+                        },
+                        {
+                            "type": "object",
+                            "properties": {
+                                "name": {"type": "string"},
+                                "state": {"type": "string", "enum": ["pending"]},
+                                "reason": {"type": "string"},
+                            },
+                            "required": ["name", "state"],
+                            "additionalProperties": False,
+                        },
+                    ]
+                },
+            }
+        },
+        "required": ["components"],
+        "additionalProperties": False,
+    }
+    # The observed failure mode: components serialized as JSON strings.
+    violating_input = {"components": ['{"name": "etcd", "state": "healthy"}']}
+
+    requests: list[httpx.Request] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        content = [
+            {
+                "type": "tool_use",
+                "id": "call_shape",
+                "name": "structured_output",
+                "input": violating_input,
+            }
+        ]
+        return httpx.Response(
+            200,
+            json={
+                "id": "msg_shape",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-sonnet-5-5",
+                "content": content,
+                "stop_reason": "tool_use",
+                "stop_sequence": None,
+                "usage": {"input_tokens": 7, "output_tokens": 5},
+            },
+        )
+
+    transport = httpx.MockTransport(respond)
+    with httpx.Client(transport=transport) as sync_client:
+        async with httpx.AsyncClient(transport=transport) as async_client:
+            monkeypatch.setattr(tls, "create_http_client", lambda: sync_client)
+            monkeypatch.setattr(tls, "create_async_http_client", lambda: async_client)
+            params = ModelParameters(
+                model="claude-sonnet-5-5",
+                credentials=AnthropicCredentialSource(api_key="test-api-key"),
+            )
+            route = resolve_model_route(
+                "claude-sonnet-5-5",
+                model_family=_anthropic_family_for("direct", params),
+            )
+            from langchain_core.callbacks import BaseCallbackHandler
+
+            class _NoopCallback(BaseCallbackHandler):
+                def close_open(self, *_args: Any, **_kwargs: Any) -> None: ...
+
+            with pytest.raises(ValueError, match="does not match configured schema"):
+                await _shape_structured_output(
+                    route,
+                    schema,
+                    "shape system prompt",
+                    "original request",
+                    "agent answer",
+                    _NoopCallback(),
+                )
+
+    # Initial call plus one corrective retry; both responses violate oneOf.
+    assert len(requests) == 2
+    for request in requests:
+        body = json.loads(request.content)
+        (tool,) = body["tools"]
+        assert tool["name"] == "structured_output"
+        assert tool["input_schema"] == schema
+        assert "oneOf" in tool["input_schema"]["properties"]["components"]["items"]
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("hosting", ["direct", "bedrock", "vertex"])
 async def test_structured_output_shaping_reaches_anthropic_http_request(

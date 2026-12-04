@@ -128,6 +128,14 @@ def anthropic_tool_schema(schema: Any) -> dict[str, Any]:
     """
     from langchain_google_vertexai._anthropic_utils import convert_to_anthropic_tool
 
+    if isinstance(schema, dict):
+        if "input_schema" in schema:
+            return schema
+        return {
+            "name": schema.get("title", "structured_output"),
+            "description": schema.get("description", "Structured response"),
+            "input_schema": schema,
+        }
     return cast(dict[str, Any], convert_to_anthropic_tool(schema))
 
 

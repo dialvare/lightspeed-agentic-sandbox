@@ -174,6 +174,7 @@ def resolve_model_route(
                         ),
                         telemetry_provider="gcp.vertex_ai",
                         structured_output_method="json_schema",
+                        structured_output_schema_mode="raw_json_schema",
                         translate_output_schema=anthropic_tool_schema,
                         bind_structured_output=bind_anthropic_output,
                     )
@@ -211,6 +212,7 @@ def resolve_model_route(
                         ),
                         telemetry_provider="aws.bedrock",
                         structured_output_method="function_calling",
+                        structured_output_schema_mode="raw_json_schema",
                         translate_output_schema=anthropic_tool_schema,
                         bind_structured_output=bind_anthropic_output,
                     )
@@ -234,6 +236,7 @@ def resolve_model_route(
                         ),
                         telemetry_provider="anthropic",
                         structured_output_method=method,
+                        structured_output_schema_mode="raw_json_schema",
                         translate_output_schema=anthropic_tool_schema,
                         bind_structured_output=bind_anthropic_output,
                     )

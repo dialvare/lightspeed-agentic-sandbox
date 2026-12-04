@@ -103,3 +103,40 @@ STRICT_CONFLICT_SCHEMA: dict[str, Any] = {
     },
     "required": ["success", "summary", "onlyFieldAlpha", "onlyFieldBeta"],
 }
+
+# oneOf composition in array items, the shape operator analysis schemas use.
+ONEOF_OUTPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "success": {"type": "boolean"},
+        "summary": {"type": "string"},
+        "components": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "oneOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string"},
+                            "state": {"type": "string", "enum": ["healthy", "degraded"]},
+                        },
+                        "required": ["name", "state"],
+                        "additionalProperties": False,
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string"},
+                            "state": {"type": "string", "enum": ["pending"]},
+                            "reason": {"type": "string"},
+                        },
+                        "required": ["name", "state", "reason"],
+                        "additionalProperties": False,
+                    },
+                ]
+            },
+        },
+    },
+    "required": ["success", "summary", "components"],
+}

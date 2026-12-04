@@ -18,6 +18,13 @@ Feature: Structured output via batch agent run
     Then the run completes successfully
     And the response JSON validates against the output schema
 
+  Scenario: Run with oneOf array item variants
+    Given the sandbox service is running
+    And a oneOf output schema with array item variants has been prepared
+    When I run the agent with the prepared schema and query
+    Then the run completes successfully
+    And the response JSON validates against the output schema
+
   Scenario: Run without output schema
     Given the sandbox service is running
     And no output schema will be sent

@@ -1034,7 +1034,15 @@ async def test_resolved_route_controls_all_model_roles(
         structured_output_method="function_calling" if named_model else method,
         structured_output_schema_mode=(
             "raw_json_schema"
-            if route_id in {"vertex/google", "openai", "openai-compatible"}
+            if route_id
+            in {
+                "vertex/google",
+                "openai",
+                "openai-compatible",
+                "anthropic",
+                "vertex/anthropic",
+                "bedrock/anthropic",
+            }
             else "pydantic"
         ),
         translate_output_schema={

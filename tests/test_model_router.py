@@ -454,6 +454,7 @@ def test_anthropic_route_selects_constructor_and_typed_parameters(
         assert isinstance(parameters.credentials, BedrockCredentialSource)
     assert route.telemetry_provider == telemetry_provider
     assert route.structured_output_method == method
+    assert route.structured_output_schema_mode == "raw_json_schema"
     assert "test-bearer" not in repr(route)
     assert "test-bearer" not in repr(parameters)
 
